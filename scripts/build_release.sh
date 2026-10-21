@@ -10,7 +10,7 @@ tar --sort=name --mtime='UTC 2026-10-10' --owner=0 --group=0 --numeric-owner \
     --transform='s,^,socks5-router/,' -czf "$release_dir/$release_name" \
     socks5.sh install.sh lib templates \
     README.md docs \
-    scripts/build_release.sh
+    scripts/build_release.sh scripts/test_config.sh
 cp -- "$release_dir/$release_name" "$release_dir/socks5-router.tar.gz"
 (
     cd -- "$release_dir"

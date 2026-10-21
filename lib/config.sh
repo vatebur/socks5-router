@@ -177,7 +177,7 @@ normalize_host() {
     if [[ $value == \[*\] ]]; then value=${value:1:${#value}-2}; fi
     if [[ $value == *:* || $value =~ ^[0-9.]+$ ]]; then
         result=$(normalize_ip "$value") || return 1
-        [[ $result != '0.0.0.0' && $result != '::' ]] || { error 'B 地址必须为可达地址，不能使用通配地址。'; return 1; }
+        [[ $result != '0.0.0.0' && $result != '::' ]] || { error '上游地址必须为可达地址，不能使用通配地址。'; return 1; }
     else
         [[ $value != *:* && $value != '*.'* ]] || return 1
         result=$(normalize_domain "$value") || return 1
@@ -196,41 +196,49 @@ valid_credential() {
 normalize_state() {
     local file=$1 state listen host value domains='' whitelist='' result
     state=$(jq -cse 'if length==1 then .[0] else error("JSON 必须只有一个对象") end |
+      # Legacy roles are discarded at the input boundary, never used for routing.
       if .schema==1 then .schema=2|.inbound_enabled=true else . end |
+      if .schema==2 then
+        if type=="object" and keys==(["schema","role","inbound_enabled","listen","port","username","password",
+          "whitelist","mode","domains","upstream"]|sort) then
+          {schema:3, inbound:{enabled:.inbound_enabled, listen:.listen, port:.port,
+            username:.username, password:.password, whitelist:.whitelist},
+            outbound:{mode:.mode, domains:.domains, upstream:.upstream}}
+        else error("旧状态配置字段无效") end
+      else . end |
       def account: type=="string" and utf8bytelength>=1 and utf8bytelength<=255 and
         (explode | all(.[]; .>=32 and (. <127 or .>159)));
       def port: type=="number" and floor==. and .>=1 and .<=65535;
       def text: type=="string" and (explode | all(.[]; .>=32 and (. <127 or .>159)));
       def strings: type=="array" and all(.[];text);
-      if type=="object" and keys==(["schema","role","inbound_enabled","listen","port","username","password",
-        "whitelist","mode","domains","upstream"]|sort) and
-        .schema==2 and (.role=="A" or .role=="B") and (.listen|text) and
-        (.inbound_enabled|type=="boolean") and
-        (if .inbound_enabled then (.port|port) and (.username|account) and (.password|account)
-         else .port==null and .username=="" and .password=="" and .whitelist==[] end) and
-        (.whitelist|strings) and (.domains|strings) and
-        (.mode=="direct" or .mode=="domain" or .mode=="global") and
+      def inbound: type=="object" and keys==(["enabled","listen","port","username","password","whitelist"]|sort) and
+        (.listen|text) and (.enabled|type=="boolean") and (.whitelist|strings) and
+        (if .enabled then (.port|port) and (.username|account) and (.password|account)
+         else .port==null and .username=="" and .password=="" and .whitelist==[] end);
+      def outbound: type=="object" and keys==(["mode","domains","upstream"]|sort) and
+        (.domains|strings) and (.mode=="direct" or .mode=="domain" or .mode=="global") and
         (.upstream==null or (.upstream|type=="object" and keys==(["host","port","username","password"]|sort)
           and (.host|text) and (.port|port) and (.username|account) and (.password|account))) and
-        (.role!="B" or (.mode=="direct" and .domains==[] and .upstream==null)) and
-        (.mode=="direct" or .upstream!=null) and (.mode!="domain" or (.domains|length)>0)
+        (.mode=="direct" or .upstream!=null) and (.mode!="domain" or (.domains|length)>0);
+      if type=="object" and keys==(["schema","inbound","outbound"]|sort) and
+        .schema==3 and (.inbound|inbound) and (.outbound|outbound)
       then . else error("状态配置字段、账号或分流模式无效") end' "$file") || return 1
-    listen=$(normalize_ip "$(jq -r '.listen' <<< "$state")") || return 1
+    listen=$(normalize_ip "$(jq -r '.inbound.listen' <<< "$state")") || return 1
     while IFS= read -r value; do
         result=$(normalize_domain "$value") || return 1
         domains+="$result"$'\n'
-    done < <(jq -r '.domains[]' <<< "$state")
+    done < <(jq -r '.outbound.domains[]' <<< "$state")
     while IFS= read -r value; do
         result=$(normalize_cidr "$value") || return 1
         whitelist+="$result"$'\n'
-    done < <(jq -r '.whitelist[]' <<< "$state")
+    done < <(jq -r '.inbound.whitelist[]' <<< "$state")
     domains=$(printf '%s' "$domains" | jq -Rsc 'split("\n")|map(select(length>0))|unique') || return 1
     whitelist=$(printf '%s' "$whitelist" | jq -Rsc 'split("\n")|map(select(length>0))|unique') || return 1
     state=$(jq --arg listen "$listen" --argjson domains "$domains" --argjson whitelist "$whitelist" \
-        '.listen=$listen|.domains=$domains|.whitelist=$whitelist' <<< "$state") || return 1
-    if [[ $(jq -r '.upstream!=null' <<< "$state") == true ]]; then
-        host=$(normalize_host "$(jq -r '.upstream.host' <<< "$state")") || return 1
-        state=$(jq --arg host "$host" '.upstream.host=$host' <<< "$state") || return 1
+        '.inbound.listen=$listen|.outbound.domains=$domains|.inbound.whitelist=$whitelist' <<< "$state") || return 1
+    if [[ $(jq -r '.outbound.upstream!=null' <<< "$state") == true ]]; then
+        host=$(normalize_host "$(jq -r '.outbound.upstream.host' <<< "$state")") || return 1
+        state=$(jq --arg host "$host" '.outbound.upstream.host=$host' <<< "$state") || return 1
     fi
     printf '%s\n' "$state"
 }
@@ -293,11 +301,12 @@ auth_exchange() {
 }
 
 probe_auth() {
-    local file=$1 host port username password fd rc=0
-    host=$(jq -r '.upstream.host' "$file") || return 1
-    port=$(jq -r '.upstream.port' "$file") || return 1
-    username=$(jq -r '.upstream.username' "$file") || return 1
-    password=$(jq -r '.upstream.password' "$file") || return 1
+    local file=$1 host port username password fd normalized rc=0
+    normalized=$(normalize_state "$file") || return 1
+    host=$(jq -r '.outbound.upstream.host' <<< "$normalized") || return 1
+    port=$(jq -r '.outbound.upstream.port' <<< "$normalized") || return 1
+    username=$(jq -r '.outbound.upstream.username' <<< "$normalized") || return 1
+    password=$(jq -r '.outbound.upstream.password' <<< "$normalized") || return 1
     exec {fd}<>"/dev/tcp/$host/$port" || { error '无法连接上游。'; return 1; }
     auth_exchange "$fd" "$username" "$password" || rc=$?
     exec {fd}>&-

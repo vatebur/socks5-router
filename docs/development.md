@@ -17,7 +17,8 @@ socks5-router/
 │   └── menu.sh               # 交互表单、组件配置和菜单
 ├── templates/                # Xray JSON 模板和 jq 渲染规则
 ├── scripts/                  # 开发及发布工具
-│   └── build_release.sh
+│   ├── build_release.sh
+│   └── test_config.sh        # 离线配置、迁移与事务回归
 ├── docs/                     # 安装、配置、架构及维护文档
 ├── dist/                     # 打包生成的发行产物，Git 忽略
 └── README.md
@@ -41,7 +42,30 @@ socks5-router/
 
 用户输入均作为 jq 字符串或 JSON 值处理，密码中的引号、反斜线和 `$` 不会成为脚本代码。通过菜单维护配置，避免状态文件与运行 JSON 不一致。
 
-旧状态中的 `role` 字段保留为兼容标记，不需要在菜单中选择服务器角色；配置按入站启用状态、出站连接信息和分流模式管理。当前状态格式为 schema 2，加载 schema 1 时会归一化。
+当前状态格式为 schema 3，入站和出站分别存放在 `inbound` 与 `outbound` 中，没有服务器角色字段或角色约束：
+
+```json
+{
+  "schema": 3,
+  "inbound": {
+    "enabled": false,
+    "listen": "::",
+    "port": null,
+    "username": "",
+    "password": "",
+    "whitelist": []
+  },
+  "outbound": {
+    "mode": "direct",
+    "domains": [],
+    "upstream": null
+  }
+}
+```
+
+`inbound.enabled` 控制本机监听与服务启停；`outbound` 独立保存分流模式、域名与上游连接信息。修改或卸载任一组件会保留另一组件的配置。
+
+加载 schema 1 / 2 时，归一化函数会将旧的平铺字段转换为新结构，并丢弃旧 `role` 字段；该字段不再参与配置校验、路由选择或菜单状态。查看、校验和渲染均兼容旧文件且不改写磁盘；下一次通过菜单成功应用配置时，状态文件会原子保存为 schema 3。升级管理脚本本身保留原状态文件，迁移前后生成的 Xray 配置一致。
 
 可使用已有状态文件进行校验和渲染：
 
@@ -56,9 +80,12 @@ bash socks5.sh render --state /etc/socks5-router/state.json --output /tmp/xray.j
 
 ```bash
 for file in socks5.sh install.sh lib/*.sh scripts/*.sh; do bash -n "$file" || exit 1; done
+bash scripts/test_config.sh
 bash scripts/build_release.sh
 (cd dist && sha256sum -c SHA256SUMS)
 ```
+
+`test_config.sh` 覆盖旧配置迁移、三种分流模式、独立组件修改与卸载、字段校验以及配置应用与回滚。服务、端口检查和上游认证使用替身，不修改系统服务或连接网络。
 
 可使用已下载的 Xray 核心检查生成的运行配置：
 

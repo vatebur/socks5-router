@@ -23,9 +23,9 @@ require_state() {
     }
 }
 
-inbound_installed() { [[ -f $STATE_FILE ]] && jq -e '.schema==1 or .inbound_enabled==true' "$STATE_FILE" >/dev/null; }
+inbound_installed() { [[ -f $STATE_FILE ]] && normalize_state "$STATE_FILE" | jq -e '.inbound.enabled' >/dev/null; }
 
-outbound_installed() { [[ -f $STATE_FILE ]] && jq -e '.upstream!=null' "$STATE_FILE" >/dev/null; }
+outbound_installed() { [[ -f $STATE_FILE ]] && normalize_state "$STATE_FILE" | jq -e '.outbound.upstream!=null' >/dev/null; }
 
 require_inbound() {
     require_state || return 1

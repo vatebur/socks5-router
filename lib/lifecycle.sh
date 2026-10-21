@@ -11,7 +11,7 @@ deploy() {
     prepare_dirs || { error '创建服务账号或安装目录失败，请检查上述权限错误。'; return 1; }
     install_manager || { error '安装管理脚本及 socks5-router 命令失败。'; return 1; }
     install_core "$archive" "${OFFLINE_RELEASE:-}" || { error '安装 Xray 核心失败，请检查下载、SHA256 校验或核心版本。'; return 1; }
-    if jq -e '.upstream!=null' "$state" >/dev/null; then apply_state "$state" 1;
+    if normalize_state "$state" | jq -e '.outbound.upstream!=null' >/dev/null; then apply_state "$state" 1;
     else apply_state "$state"; fi
 }
 

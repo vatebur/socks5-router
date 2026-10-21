@@ -85,7 +85,7 @@ apply_commit() {
     atomic_install "$stage/config.json" "$CONFIG_FILE" 640 "$CONFIG_GROUP" || return 1
     atomic_install "$stage/unit" "$UNIT_FILE" 644 || return 1
     service_ctl daemon-reload || return 1
-    if jq -e '.inbound_enabled' "$stage/state.json" >/dev/null; then
+    if jq -e '.inbound.enabled' "$stage/state.json" >/dev/null; then
         service_ctl enable "$SERVICE" && reset_failed_service && \
             service_ctl restart "$SERVICE" && wait_started || return 1
     else service_ctl disable "$SERVICE" && service_ctl stop "$SERVICE" || return 1; fi
@@ -119,19 +119,21 @@ apply_rollback() {
 apply_state() {
     local source=$1 force_probe=${2:-0} stage normalized old_port=0 port=0 enabled was_active=0 was_enabled=0 result=0
     normalized=$(normalize_state "$source") || return 1
+    if [[ -f $STATE_FILE ]]; then
+        old_port=$(normalize_state "$STATE_FILE" | jq -r '.inbound.port // 0') || return 1
+    fi
     stage=$(mktemp -d "$BASE/.transaction.XXXXXX") || return 1
     CURRENT_STAGE=$stage
     printf '%s\n' "$normalized" > "$stage/state.json" || { rm -rf -- "$stage"; CURRENT_STAGE=; return 1; }
     if ! render_config "$stage/state.json" > "$stage/config.json"; then rm -rf -- "$stage"; CURRENT_STAGE=; return 1; fi
     if ! "$XRAY" run -test -config "$stage/config.json"; then rm -rf -- "$stage"; CURRENT_STAGE=; return 1; fi
-    enabled=$(jq -r '.inbound_enabled' "$stage/state.json")
-    if (( force_probe )) || [[ $enabled == true && $(jq -r '.mode' "$stage/state.json") != direct ]]; then
+    enabled=$(jq -r '.inbound.enabled' "$stage/state.json")
+    if (( force_probe )) || [[ $enabled == true && $(jq -r '.outbound.mode' "$stage/state.json") != direct ]]; then
         if ! verify_upstream "$stage/state.json"; then rm -rf -- "$stage"; CURRENT_STAGE=; return 1; fi
     fi
     service_active && was_active=1
     service_ctl is-enabled --quiet "$SERVICE" && was_enabled=1
-    [[ ! -f $STATE_FILE ]] || old_port=$(jq -r '.port // 0' "$STATE_FILE")
-    port=$(jq -r '.port // 0' "$stage/state.json")
+    port=$(jq -r '.inbound.port // 0' "$stage/state.json")
     if [[ $enabled == true ]] && ! (( was_active && port == old_port )); then
         if ! port_free "$port"; then rm -rf -- "$stage"; CURRENT_STAGE=; error '监听端口已占用或查询失败。'; return 1; fi
     fi
@@ -164,7 +166,7 @@ show_state() {
 }
 
 check_state() {
-    local expected actual failed=0
+    local expected actual normalized failed=0
     require_runtime || return 1
     expected=$(render_config "$STATE_FILE" | jq -cS .) || return 1
     if actual=$(jq -cS . "$CONFIG_FILE") && [[ $expected == "$actual" ]]; then
@@ -175,7 +177,8 @@ check_state() {
         if service_active; then console_line 32 '[通过] systemd 服务运行中。'
         else error '服务当前未运行。'; failed=1; fi
     else warn '未安装入站，服务保持停止。'; fi
-    if [[ $(jq -r '.mode' "$STATE_FILE") != direct ]]; then
+    normalized=$(normalize_state "$STATE_FILE") || return 1
+    if [[ $(jq -r '.outbound.mode' <<< "$normalized") != direct ]]; then
         if verify_upstream "$STATE_FILE"; then console_line 32 '[通过] 上游接受当前账号密码。'
         else failed=1; fi
     fi

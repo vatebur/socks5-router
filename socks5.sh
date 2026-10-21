@@ -6,7 +6,7 @@ if (( BASH_VERSINFO[0] < 4 )); then printf '%s\n' '需要 Bash 4 或更高版本
 SCRIPT_PATH=$(readlink -f -- "${BASH_SOURCE[0]}")
 RESOURCE_DIR=$(cd -- "$(dirname -- "$SCRIPT_PATH")" && pwd)
 
-VERSION=0.4.2
+VERSION=0.5.0
 SERVICE=socks5-router.service
 ACCOUNT=socks5-router
 ROOT_PREFIX=${SOCKS5_ROUTER_ROOT:-}
@@ -44,7 +44,7 @@ usage() {
   --xray-release FILE  离线使用已保存的官方 Latest 元数据 JSON
   --version            显示脚本版本
   --help               显示帮助
-默认打开中文交互菜单；validate/render 不安装服务或连接 B。
+默认打开中文交互菜单；validate/render 不安装服务或连接上游。
 安装后使用 socks5-router 呼出菜单（普通用户使用 sudo socks5-router）。
 HELP
 }
