@@ -195,7 +195,7 @@ connection_info() {
     console_rule
     if inbound_installed; then
         say '将本机的可达地址、入站端口和账号填入其他机器的 SOCKS5 出站，即可作为其上游。'
-        warn '请放行入站 TCP 端口。使用 UDP 转发时，还需在云安全组和主机防火墙放行同一端口的 UDP。'
+        warn '请放行入站 TCP 端口。使用 UDP 转发时，还需允许客户端访问 Xray 分配的 UDP 中继端口。'
         hint '域名分流使用 socks5h / 远程 DNS。'
     fi
     hint '使用 socks5-router 呼出菜单（普通用户使用 sudo socks5-router）。'
