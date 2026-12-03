@@ -36,6 +36,20 @@
 
 ## 升级
 
+### 从 v0.5.0 启用 UDP
+
+v0.5.1 默认开启 SOCKS5 入站 UDP。已有入站时，旧升级器会因新模板生成的配置与当前运行配置不同而拒绝升级。请按[手动安装](installation.md#手动安装)下载并校验 v0.5.1 或更新版本的发行包，再从解压目录运行 `sudo bash socks5.sh` 安装新版管理脚本。
+
+在菜单依次选择 `4. 修改配置` → `1. 修改 SOCKS5 入站配置` → `3. 来源 IP 白名单`。在白名单设置提示处按回车保留现有值，脚本会用已有状态生成配置并重启入站服务。使用 UDP 转发时，在云安全组和主机防火墙放行入站端口的 UDP，并保留该端口的 TCP 放行规则。
+
+```bash
+sudo socks5-router --version
+sudo jq -e '.inbounds[] | select(.tag == "socks-in") | .settings.udp == true' /etc/socks5-router/config.json
+sudo systemctl is-active socks5-router
+```
+
+### 常规升级
+
 从尚未拆分 `lib/` 模块的旧安装迁移时，先重新运行一键安装命令，或在完整的新源码/发行包目录运行 `sudo bash socks5.sh`。进入菜单即会安装全部管理模块，已有状态、运行配置和 Xray 核心保留。旧版升级器只复制原有文件，不能通过旧版 `upgrade` 命令完成新增模块的安装；补齐模块后再使用升级菜单。
 
 选择 `6. 升级`，或执行 `sudo socks5-router upgrade`。升级器从 GitHub 下载最新稳定版安装包与 SHA256SUMS，校验后检查新版本能否读取现有配置、是否通过当前 Xray 核心检查，以及生成的运行配置是否一致。通过后更新管理脚本与 JSON 模板，保留配置、凭据、端口及服务运行状态；完成后使用 `socks5-router` 呼出新版菜单。
