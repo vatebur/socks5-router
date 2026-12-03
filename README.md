@@ -10,7 +10,7 @@
 - **日常维护**：查看配置、连接检查、服务管理、日志和完整卸载；错误使用红色提示。
 - **可靠更新**：跟随 Xray 官方 Latest 稳定版，校验 SHA256；配置或核心更新失败时支持回滚。
 
-支持 systemd Linux、x86_64 / arm64；代理流量使用 SOCKS5 TCP CONNECT。
+支持 systemd Linux、x86_64 / arm64。SOCKS5 入站支持 TCP CONNECT 和 UDP ASSOCIATE。
 
 ## 安装
 

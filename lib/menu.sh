@@ -351,7 +351,7 @@ service_menu() {
 
 menu() {
     while :; do
-        console_header '轻量 SOCKS5 管理' "v$VERSION · Xray $(installed_core_version) · TCP CONNECT"
+        console_header '轻量 SOCKS5 管理' "v$VERSION · Xray $(installed_core_version) · TCP CONNECT / UDP ASSOCIATE"
         console_item 1 'SOCKS5 部署（入站 / 出站）'
         console_item 2 '查看配置及账号密码'
         console_item 3 '检查配置、上游认证、状态和日志'

@@ -70,4 +70,4 @@ curl --proxy socks5h://203.0.113.10:21080 \
   --proxy-user 'INBOUND_USERNAME:INBOUND_PASSWORD' https://example.com/
 ```
 
-按域名分流依赖 SOCKS5 请求中的域名；如果客户端先解析 DNS 并仅提交 IP，该请求按默认规则直连。全局代理模式下 IP 目标也通过 SOCKS5 出站。脚本关闭流量嗅探，支持 TCP CONNECT，不支持 SOCKS5 UDP 转发。
+按域名分流依赖 SOCKS5 请求中的域名；如果客户端先解析 DNS 并仅提交 IP，该请求按默认规则直连。全局代理模式下 IP 目标也通过 SOCKS5 出站。脚本关闭流量嗅探。SOCKS5 入站支持 TCP CONNECT，默认开启 UDP ASSOCIATE。

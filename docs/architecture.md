@@ -38,7 +38,7 @@ flowchart LR
 | --- | --- |
 | Bash 管理脚本 | 交互菜单、安装、配置应用、升级与卸载 |
 | jq 与 JSON 模板 | 校验输入、归一化状态、生成 Xray 运行配置 |
-| Xray | SOCKS5 TCP CONNECT、账号认证、来源限制与分流 |
+| Xray | SOCKS5 TCP CONNECT、UDP ASSOCIATE、账号认证、来源限制与分流 |
 | systemd | 管理服务进程与开机启动 |
 
 源码按职责拆分到 `lib/`，根目录保留安装与管理入口，目录及模块说明见[开发文档](development.md#项目目录)。
